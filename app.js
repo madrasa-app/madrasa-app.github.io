@@ -6,7 +6,14 @@
   "use strict";
 
   const D = window.BOSTAN;
-  const SCH = D.school || { name: "مدرسة البستان", short: "البستان", stage: "رياض الأطفال", tagline: "", intro: "", footer: "" };
+  const SCH = D.school || { name: "مدرسة", short: "مدرسة", stage: "رياض الأطفال", tagline: "", intro: "", footer: "" };
+
+  /* مفاتيح الميزات: كل ميزة بتتفتح أو تتقفل من data.js */
+  const F = Object.assign({
+    points: true, stars: true, activity: true, quiz: true, stickers: true,
+    album: true, backup: true, sound: true, levels: 10, perLevel: 10
+  }, D.features || {});
+  const TOTAL_Q = Math.max(10, (F.levels || 10) * (F.perLevel || 10));
   const app = document.getElementById("app");
   const KEY = "bostan.v1";
   const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -70,16 +77,123 @@
   /* ---------------- بناء أسئلة الدرس ----------------
      كل سؤال بيتولّد من كروت الدرس نفسها + أسئلة مكتوبة عندنا.
      ١٠٠ سؤال على ١٠ مستويات لكل درس. ---------------- */
+  /* ================== محرّك الأسئلة ==================
+     كل نوع سؤال مولّد مستقل في GENS. لإضافة نوع جديد من غير
+     لمس بيانات الدروس: GENS.push(function (x) { ... }).
+     المولّد بياخد x فيه: lesson, wordCards, countCards, shapeCards,
+     wordPool, picPool, shapePool, letters, NPOOL, add, r
+     ================================================== */
+  const GENS = [];
+
+  /* الكلمة ← الصورة */
+  GENS.push(function wordToPicture(x) {
+    x.wordCards.forEach(c => {
+      const near = sample(x.wordCards.filter(y => y.w !== c.w).map(y => ({ t: y.w, e: y.e })), 4, x.r);
+      const far = sample(x.picPool.filter(p => p.t !== c.w && !near.some(n => n.t === p.t)), 4 - near.length, x.r);
+      const opts = shuffle([{ t: c.w, e: c.e }].concat(near, far), x.r);
+      x.add({ t: "اختار الصورة اللي اسمها «" + c.w + "»", v: null, om: "emoji", opts, ai: opts.findIndex(o => o.t === c.w) });
+    });
+  });
+
+  /* الصورة ← الكلمة */
+  GENS.push(function pictureToWord(x) {
+    x.wordCards.forEach(c => {
+      const near = sample(x.wordCards.filter(y => y.w !== c.w).map(y => ({ t: y.w })), 4, x.r);
+      const far = sample(x.wordPool.filter(w => w !== c.w && !near.some(n => n.t === w)).map(w => ({ t: w })), 4 - near.length, x.r);
+      const opts = shuffle([{ t: c.w }].concat(near, far), x.r);
+      const ask = x.lesson.prompt || (x.lesson.lang === "en" ? "إيه ده بالإنجليزي؟" : "إيه اللي في الصورة؟");
+      x.add({ t: ask, v: { kind: "emoji", e: c.e }, om: "text", opts, ai: opts.findIndex(o => o.t === c.w) });
+    });
+  });
+
+  /* الحرف الأول */
+  GENS.push(function firstLetterQuestion(x) {
+    if (!x.letters) return;
+    x.wordCards.forEach(c => {
+      const good = firstLetter(c.w);
+      const nearL = uniq(x.wordCards.map(y => firstLetter(y.w)).filter(l => l !== good)).map(l => ({ t: l }));
+      const rest = sample(x.letters.filter(l => l !== good && !nearL.some(n => n.t === l)).map(l => ({ t: l })), 4 - Math.min(3, nearL.length), x.r);
+      const opts = shuffle([{ t: good }].concat(sample(nearL, 3, x.r), rest), x.r);
+      x.add({ t: "كلمة «" + c.w + "» بتبدأ بحرف إيه؟", v: { kind: "word", t: c.w }, om: "text", opts, ai: opts.findIndex(o => o.t === good) });
+    });
+  });
+
+  /* العدّ: كام حاجة في الصورة */
+  GENS.push(function counting(x) {
+    x.countCards.forEach(c => {
+      const good = NUMERALS[c.n - 1];
+      const opts = shuffle([{ t: good }].concat(sample(x.NPOOL.filter(v => v !== good).map(v => ({ t: v })), 4, x.r)), x.r);
+      x.add({ t: "كام حاجة في الصورة؟", v: { kind: "count", e: c.e, n: c.n }, om: "text", opts, ai: opts.findIndex(o => o.t === good) });
+    });
+  });
+
+  /* العدّ: اختار الصورة اللي فيها الرقم */
+  GENS.push(function countingChoice(x) {
+    x.countCards.forEach(c => {
+      const good = NUMERALS[c.n - 1];
+      const pool = [];
+      x.countCards.filter(y => y !== c).forEach(y => pool.push({ t: NUMERALS[y.n - 1], e: y.e, n: y.n }));
+      x.NPOOL.forEach(v => { if (v !== good && !pool.some(p => p.t === v)) pool.push({ t: v, e: c.e, n: NUMERALS.indexOf(v) + 1 }); });
+      const opts = shuffle([{ t: good, e: c.e, n: c.n }].concat(sample(pool, 4, x.r)), x.r);
+      x.add({ t: "اختار الصورة اللي فيها " + good + " حاجة", v: { kind: "num", t: good }, om: "count", opts, ai: opts.findIndex(o => o.t === good) });
+    });
+  });
+
+  /* الأرقام: اللي بعد واللي قبل وزود واحد والأكبر */
+  GENS.push(function numberNeighbours(x) {
+    x.countCards.forEach(c => {
+      const good = NUMERALS[c.n - 1];
+      const after = NUMERALS[c.n];
+      const before = NUMERALS[c.n - 2];
+      const others = sample(x.NPOOL.filter(v => v !== good && v !== after && v !== before).map(v => ({ t: v })), 6, x.r);
+      if (after) {
+        const opts = shuffle([{ t: after }].concat(sample(x.NPOOL.filter(v => v !== after).map(v => ({ t: v })), 4, x.r)), x.r);
+        x.add({ t: "إيه الرقم اللي بعد " + good + "؟", v: { kind: "num", t: good }, om: "text", opts, ai: opts.findIndex(o => o.t === after) });
+        const o2 = shuffle([{ t: after }].concat(sample(x.NPOOL.filter(v => v !== after).map(v => ({ t: v })), 4, x.r)), x.r);
+        x.add({ t: good + " وزود واحد يبقى كام؟", v: null, om: "text", opts: o2, ai: o2.findIndex(o => o.t === after) });
+      }
+      if (before) {
+        const opts = shuffle([{ t: before }].concat(sample(x.NPOOL.filter(v => v !== before).map(v => ({ t: v })), 4, x.r)), x.r);
+        x.add({ t: "إيه الرقم اللي قبل " + good + "؟", v: { kind: "num", t: good }, om: "text", opts, ai: opts.findIndex(o => o.t === before) });
+      }
+      const rival = others[0] && others[0].t;
+      if (rival) {
+        const bigger = NUMERALS.indexOf(good) > NUMERALS.indexOf(rival) ? good : rival;
+        const rest = sample(NUMERALS.filter(v => v !== good && v !== rival).map(v => ({ t: v })), 3, x.r);
+        const opts = shuffle([{ t: bigger }, { t: bigger === good ? rival : good }].concat(rest), x.r);
+        x.add({ t: "إيه الرقم الأكبر: " + good + " ولا " + rival + "؟", v: null, om: "text", opts, ai: opts.findIndex(o => o.t === bigger) });
+      }
+    });
+  });
+
+  /* اسم الشكل */
+  GENS.push(function shapeName(x) {
+    x.shapeCards.forEach(c => {
+      const opts = shuffle([{ t: c.w }].concat(sample(x.shapePool.filter(s => s.t !== c.w).map(s => ({ t: s.t })), 4, x.r)), x.r);
+      x.add({ t: "إيه اسم الشكل ده؟", v: { kind: "shape", shape: c.shape, color: c.color }, om: "text", opts, ai: opts.findIndex(o => o.t === c.w) });
+    });
+  });
+
+  /* اختار الشكل */
+  GENS.push(function shapeChoice(x) {
+    x.shapeCards.forEach(c => {
+      const opts = shuffle([{ t: c.w, shape: c.shape, color: c.color }].concat(sample(x.shapePool.filter(s => s.t !== c.w), 4, x.r)), x.r);
+      x.add({ t: "اختار الشكل اللي اسمه «" + c.w + "»", v: null, om: "shape", opts, ai: opts.findIndex(o => o.t === c.w) });
+    });
+  });
+
   const pools = new Map();
+
   function firstLetter(w) {
     const c = String(w).trim()[0];
     return c === "ا" ? "أ" : c;
   }
+
   function buildPool(subject, lesson) {
     const r = rng(hashStr(lesson.id));
     const out = [], seen = new Set();
     const add = q => {
-      if (out.length >= 100) return;
+      if (out.length >= TOTAL_Q) return;
       if (!q.opts || q.opts.length < 2 || q.ai < 0) return;
       const sig = q.t + "|" + JSON.stringify(q.v || null) + "|" + q.opts.map(o => o.t).join("~");
       if (seen.has(sig)) return;
@@ -100,101 +214,38 @@
     const maxN = countCards.length ? Math.max.apply(null, countCards.map(c => c.n)) : 10;
     const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(10, maxN + 3)));
 
-    /* أسئلة مكتوبة بإيدينا */
-    (lesson.extras || []).forEach(x => {
-      const rr = rng(hashStr(lesson.id + "|" + x.q));
-      const opts = shuffle(x.options.map(t => ({ t })), rr);
-      add({ t: x.q, v: null, om: "text", opts, ai: opts.findIndex(o => o.t === x.a) });
+    const ctx = { lesson, wordCards, countCards, shapeCards, wordPool, picPool, shapePool, letters, NPOOL, add, r };
+
+    /* أسئلة الدرس المكتوبة بإيدينا أولاً */
+    (lesson.extras || []).forEach(q => {
+      const rr = rng(hashStr(lesson.id + "|" + q.q));
+      const opts = shuffle(q.options.map(t => ({ t })), rr);
+      add({ t: q.q, v: null, om: "text", opts, ai: opts.findIndex(o => o.t === q.a) });
     });
 
-    for (let round = 0; round < 26 && out.length < 100; round++) {
-      /* الصورة ← الكلمة */
-      wordCards.forEach(c => {
-        const near = sample(wordCards.filter(x => x.w !== c.w).map(x => ({ t: x.w })), 4, r);
-        const far = sample(wordPool.filter(w => w !== c.w && !near.some(n => n.t === w)).map(w => ({ t: w })), 4 - near.length, r);
-        const opts = shuffle([{ t: c.w }].concat(near, far), r);
-        add({ t: lesson.prompt || (lesson.lang === "en" ? "إيه ده بالإنجليزي؟" : "إيه اللي في الصورة؟"), v: { kind: "emoji", e: c.e }, om: "text", opts, ai: opts.findIndex(o => o.t === c.w) });
-      });
-      /* الكلمة ← الصورة */
-      wordCards.forEach(c => {
-        const near = sample(wordCards.filter(x => x.w !== c.w).map(x => ({ t: x.w, e: x.e })), 4, r);
-        const far = sample(picPool.filter(p => p.t !== c.w && !near.some(n => n.t === p.t)), 4 - near.length, r);
-        const opts = shuffle([{ t: c.w, e: c.e }].concat(near, far), r);
-        add({ t: "اختار الصورة اللي اسمها «" + c.w + "»", v: null, om: "emoji", opts, ai: opts.findIndex(o => o.t === c.w) });
-      });
-      /* الحرف الأول */
-      if (letters) wordCards.forEach(c => {
-        const good = firstLetter(c.w);
-        const nearL = uniq(wordCards.map(x => firstLetter(x.w)).filter(l => l !== good)).map(l => ({ t: l }));
-        const opts = shuffle([{ t: good }].concat(sample(nearL, 3, r), sample(letters.filter(l => l !== good && !nearL.some(n => n.t === l)).map(l => ({ t: l })), 4 - Math.min(3, nearL.length), r)), r);
-        add({ t: "كلمة «" + c.w + "» بتبدأ بحرف إيه؟", v: { kind: "word", t: c.w }, om: "text", opts, ai: opts.findIndex(o => o.t === good) });
-      });
-      /* العدّ */
-      countCards.forEach(c => {
-        const good = NUMERALS[c.n - 1];
-        const opts = shuffle([{ t: good }].concat(sample(NPOOL.filter(x => x !== good).map(x => ({ t: x })), 4, r)), r);
-        add({ t: "كام حاجة في الصورة؟", v: { kind: "count", e: c.e, n: c.n }, om: "text", opts, ai: opts.findIndex(o => o.t === good) });
-      });
-      countCards.forEach(c => {
-        const good = NUMERALS[c.n - 1];
-        const pool = [];
-        countCards.filter(x => x !== c).forEach(x => pool.push({ t: NUMERALS[x.n - 1], e: x.e, n: x.n }));
-        NPOOL.forEach(x => { if (x !== good && !pool.some(p => p.t === x)) pool.push({ t: x, e: c.e, n: NUMERALS.indexOf(x) + 1 }); });
-        const opts = shuffle([{ t: good, e: c.e, n: c.n }].concat(sample(pool, 4, r)), r);
-        add({ t: "اختار الصورة اللي فيها " + good + " حاجة", v: { kind: "num", t: good }, om: "count", opts, ai: opts.findIndex(o => o.t === good) });
-      });
-      /* أسئلة أرقام: اللي بعد واللي قبل والأكبر */
-      countCards.forEach(c => {
-        const good = NUMERALS[c.n - 1];
-        const after = NUMERALS[c.n];
-        const before = NUMERALS[c.n - 2];
-        const others = sample(NPOOL.filter(x => x !== good && x !== after && x !== before).map(x => ({ t: x })), 6, r);
-        if (after) {
-          const opts = shuffle([{ t: after }].concat(sample(NPOOL.filter(x => x !== after).map(x => ({ t: x })), 4, r)), r);
-          add({ t: "إيه الرقم اللي بعد " + good + "؟", v: { kind: "num", t: good }, om: "text", opts, ai: opts.findIndex(o => o.t === after) });
-          const o2 = shuffle([{ t: after }].concat(sample(NPOOL.filter(x => x !== after).map(x => ({ t: x })), 4, r)), r);
-          add({ t: good + " وزود واحد يبقى كام؟", v: null, om: "text", opts: o2, ai: o2.findIndex(o => o.t === after) });
-        }
-        if (before) {
-          const opts = shuffle([{ t: before }].concat(sample(NPOOL.filter(x => x !== before).map(x => ({ t: x })), 4, r)), r);
-          add({ t: "إيه الرقم اللي قبل " + good + "؟", v: { kind: "num", t: good }, om: "text", opts, ai: opts.findIndex(o => o.t === before) });
-        }
-        const rival = others[0] && others[0].t;
-        if (rival) {
-          const bigger = NUMERALS.indexOf(good) > NUMERALS.indexOf(rival) ? good : rival;
-          const rest = sample(NUMERALS.filter(x => x !== good && x !== rival).map(x => ({ t: x })), 3, r);
-          const opts = shuffle([{ t: bigger }, { t: bigger === good ? rival : good }].concat(rest), r);
-          add({ t: "إيه الرقم الأكبر: " + good + " ولا " + rival + "؟", v: null, om: "text", opts, ai: opts.findIndex(o => o.t === bigger) });
-        }
-      });
-
-      /* الأشكال */
-      shapeCards.forEach(c => {
-        const opts = shuffle([{ t: c.w }].concat(sample(shapePool.filter(s => s.t !== c.w).map(s => ({ t: s.t })), 4, r)), r);
-        add({ t: "إيه اسم الشكل ده؟", v: { kind: "shape", shape: c.shape, color: c.color }, om: "text", opts, ai: opts.findIndex(o => o.t === c.w) });
-      });
-      shapeCards.forEach(c => {
-        const opts = shuffle([{ t: c.w, shape: c.shape, color: c.color }].concat(sample(shapePool.filter(s => s.t !== c.w), 4, r)), r);
-        add({ t: "اختار الشكل اللي اسمه «" + c.w + "»", v: null, om: "shape", opts, ai: opts.findIndex(o => o.t === c.w) });
-      });
+    /* وبعدها المولّدات، لفة ورا لفة لحد ما نوصل لعدد الأسئلة */
+    for (let round = 0; round < 26 && out.length < TOTAL_Q; round++) {
+      GENS.forEach(g => { try { g(ctx); } catch (e) {} });
     }
 
     const ordered = shuffle(out, rng(hashStr(lesson.id + "|levels")));
     const levels = [];
-    for (let i = 0; i < 10; i++) levels.push([]);
+    for (let i = 0; i < (F.levels || 10); i++) levels.push([]);
     ordered.forEach(q => {
       const sig = q.t + "|" + JSON.stringify(q.v || null);
-      let slot = levels.find(l => l.length < 10 && !l.some(x => x.__sig === sig));
-      if (!slot) slot = levels.find(l => l.length < 10);
+      let slot = levels.find(l => l.length < (F.perLevel || 10) && !l.some(y => y.__sig === sig));
+      if (!slot) slot = levels.find(l => l.length < (F.perLevel || 10));
       if (!slot) return;
       q.__sig = sig;
       slot.push(q);
     });
     levels.forEach(l => l.forEach(q => { delete q.__sig; }));
+
     const res = { levels, total: ordered.length };
     pools.set(lesson.id, res);
     return res;
   }
+
   function poolFor(subject, lesson) { return pools.get(lesson.id) || buildPool(subject, lesson); }
 
   /* ---------------- شعار المدرسة ---------------- */
@@ -259,8 +310,8 @@
       (back ? '<a class="iconbtn" href="' + back + '" aria-label="رجوع">›</a>' : crest()) +
       '<a class="brand" href="#/">' + esc(SCH.name) + "</a>" +
       '<div class="topright">' +
-        '<span class="pill pts" title="نقطك">⭐ <b id="pts">' + ar(S.pts) + "</b></span>" +
-        '<button class="iconbtn sound" data-act="sound" aria-label="الصوت">' + (S.sound ? "🔊" : "🔇") + "</button>" +
+        (F.points ? '<span class="pill pts" title="نقطك">⭐ <b id="pts">' + ar(S.pts) + "</b></span>" : "") +
+        (F.sound ? '<button class="iconbtn sound" data-act="sound" aria-label="الصوت">' + (S.sound ? "🔊" : "🔇") + "</button>" : "") +
       "</div></header>";
   }
 
@@ -274,7 +325,10 @@
       "<h1>اتعلّم، العب،<br>واجمع ملصقات</h1>" +
       "<p>" + esc(SCH.intro) + "</p>" +
       '<a class="btn big" href="#/g/kg1">ابدأ من كي جي ١</a>' +
-      '<div class="herochips"><span>🎯 ١٠٠ سؤال لكل درس</span><span>⭐ ' + ar(totalStars()) + ' نجمة</span></div>' +
+      '<div class="herochips">' +
+        (F.quiz ? "<span>🎯 " + ar(TOTAL_Q) + " سؤال لكل درس</span>" : "") +
+        (F.stars ? "<span>⭐ " + ar(totalStars()) + " نجمة</span>" : "") +
+      "</div>" +
       "</section>";
 
     if (last) {
@@ -302,7 +356,7 @@
       html += "</div>";
     });
 
-    html += '<details class="card block backup"><summary>📲 انقل تقدّمك لجهاز تاني</summary>' +
+    if (F.backup) html += '<details class="card block backup"><summary>📲 انقل تقدّمك لجهاز تاني</summary>' +
       "<p>نجومك وملصقاتك محفوظة على الجهاز ده بس. اعمل كود، والصقه على الجهاز التاني.</p>" +
       '<textarea id="code" class="field" dir="ltr" rows="3" placeholder="الكود هنا"></textarea>' +
       '<div class="row"><button class="btn" data-act="code-out">اعمل كود</button><button class="btn ghost" data-act="code-in">رجّع تقدّمي</button></div>' +
@@ -318,7 +372,7 @@
     html += '<h1 class="pagetitle">' + esc(g.name) + "</h1>";
     const pr = gradeProgress(g);
     html += '<p class="lead">' + ar(pr.lessons) + " درس في " + ar((g.subjects || []).length) + " مواد · خدت " + ar(pr.done) + " ملصق</p>";
-    html += '<a class="card albumcard" href="#/album/' + g.id + '">' +
+    if (F.album) html += '<a class="card albumcard" href="#/album/' + g.id + '">' +
       '<span class="album-ico">🏅</span><span class="grow"><b>ألبوم الملصقات</b><small>' + ar(pr.done) + " من " + ar(pr.lessons) + "</small></span><span class=\"chev\">‹</span></a>";
     html += '<div class="grid subj">';
     (g.subjects || []).forEach(s => {
@@ -352,7 +406,7 @@
         '<span class="lnum">' + ar(i + 1) + "</span>" +
         '<span class="lico">' + l.icon + "</span>" +
         '<span class="grow"><b>' + esc(l.title) + "</b><small>" + ar(p.total) + " سؤال · ١٠ مستويات</small></span>" +
-        '<span class="lstat">' + (hasSticker ? '<span class="sticker-mini">' + l.sticker.e + "</span>" : starsLine(st > 0 ? Math.min(3, Math.ceil(st / 3)) : 0)) + "</span>" +
+        '<span class="lstat">' + (hasSticker && F.stickers ? '<span class="sticker-mini">' + l.sticker.e + "</span>" : (F.stars ? starsLine(st > 0 ? Math.min(3, Math.ceil(st / 3)) : 0) : "")) + "</span>" +
         "</a>";
     });
     html += "</div>";
@@ -385,11 +439,14 @@
     });
     html += "</div>";
 
-    html += '<div class="cta">' +
-      '<a class="btn big" href="#/a/' + lid + '">نشاط سريع · ٥ أسئلة</a>' +
-      '<small class="hint">خلّص النشاط وهتاخد ملصق الدرس ' + lesson.sticker.e + "</small></div>";
+    if (F.activity) {
+      html += '<div class="cta">' +
+        '<a class="btn big" href="#/a/' + lid + '">نشاط سريع · ٥ أسئلة</a>' +
+        (F.stickers ? '<small class="hint">خلّص النشاط وهتاخد ملصق الدرس ' + lesson.sticker.e + "</small>" : "") +
+        "</div>";
+    }
 
-    html += '<h2 class="sec">الاختبار · ١٠ مستويات</h2><div class="levels">';
+    if (F.quiz) html += '<h2 class="sec">الاختبار · ' + ar(p.levels.length) + ' مستويات</h2><div class="levels">';
     p.levels.forEach((lv, i) => {
       const best = got[i];
       html += '<a class="card level" href="#/q/' + lid + "/" + i + '">' +
@@ -397,7 +454,7 @@
         starsLine(best == null ? 0 : starsFor(best, lv.length)) +
         "<small>" + (best == null ? "لسه" : ar(best) + " / " + ar(lv.length)) + "</small></a>";
     });
-    html += "</div>";
+    if (F.quiz) html += "</div>";
     return html;
   }
 
@@ -505,7 +562,7 @@
     if (mode === "act") {
       const prev = S.act[lid] || 0;
       S.act[lid] = Math.max(prev, score);
-      const pass = score >= 4;
+      const pass = score >= 4 && F.stickers;
       if (pass && !S.stickers[lid]) { S.stickers[lid] = 1; S.pts += 50; }
     } else {
       S.levels[lid] = S.levels[lid] || {};
@@ -591,19 +648,26 @@
     }
   }
 
-  /* ---------------- الراوتر ---------------- */
+  /* ---------------- الراوتر ----------------
+     كل شاشة سطر في ROUTES. شاشة جديدة = سطر جديد هنا. */
+  const ROUTES = {
+    "": () => viewHome(),
+    g: p => viewGrade(p[1]),
+    s: p => viewSubject(p[1], p[2]),
+    l: p => viewLesson(p[1]),
+    album: p => (F.album ? viewAlbum(p[1]) : viewMissing()),
+    q: p => { app.innerHTML = ""; if (!F.quiz) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], parseInt(p[2], 10) || 0, "level"); return null; },
+    a: p => { app.innerHTML = ""; if (!F.activity) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], 0, "act"); return null; }
+  };
+
   function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     run = null;
     window.scrollTo(0, 0);
-    if (!parts.length) { app.innerHTML = viewHome(); return; }
-    if (parts[0] === "g") { app.innerHTML = viewGrade(parts[1]); return; }
-    if (parts[0] === "s") { app.innerHTML = viewSubject(parts[1], parts[2]); return; }
-    if (parts[0] === "l") { app.innerHTML = viewLesson(parts[1]); return; }
-    if (parts[0] === "album") { app.innerHTML = viewAlbum(parts[1]); return; }
-    if (parts[0] === "q") { app.innerHTML = ""; startQuiz(parts[1], parseInt(parts[2], 10) || 0, "level"); return; }
-    if (parts[0] === "a") { app.innerHTML = ""; startQuiz(parts[1], 0, "act"); return; }
-    app.innerHTML = viewMissing();
+    const fn = ROUTES[parts[0] || ""];
+    if (!fn) { app.innerHTML = viewMissing(); return; }
+    const html = fn(parts);
+    if (typeof html === "string") app.innerHTML = html;
   }
 
   /* ---------------- الأحداث ---------------- */
