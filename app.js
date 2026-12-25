@@ -18,7 +18,7 @@
   const KEY = "bostan.v1";
   const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
   const ar = n => String(n).replace(/[0-9]/g, d => AR_DIGITS[+d]);
-  const NUMERALS = ["١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "١٠"];
+  const NUMERALS = ["١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "١٠", "١١", "١٢", "١٣", "١٤", "١٥", "١٦", "١٧", "١٨", "١٩", "٢٠"];
   const AR_LETTERS = ["أ", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "ه", "و", "ي"];
   const EN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
@@ -277,7 +277,7 @@
     siblings.filter(c => c.shape).forEach(c => { if (!shapePool.some(p => p.t === c.w)) shapePool.push({ t: c.w, shape: c.shape, color: c.color }); });
     const letters = lesson.letter ? AR_LETTERS : (lesson.lang === "en" ? EN_LETTERS : null);
     const maxN = countCards.length ? Math.max.apply(null, countCards.map(c => c.n)) : 10;
-    const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(10, maxN + 3)));
+    const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(20, maxN + 3)));
 
     const ctx = { lesson, wordCards, countCards, shapeCards, wordPool, picPool, shapePool, letters, NPOOL, add, r };
 
