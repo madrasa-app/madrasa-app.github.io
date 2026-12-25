@@ -277,7 +277,8 @@
     siblings.filter(c => c.shape).forEach(c => { if (!shapePool.some(p => p.t === c.w)) shapePool.push({ t: c.w, shape: c.shape, color: c.color }); });
     const letters = lesson.letter ? AR_LETTERS : (lesson.lang === "en" ? EN_LETTERS : null);
     const maxN = countCards.length ? Math.max.apply(null, countCards.map(c => c.n)) : 10;
-    const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(20, maxN + 3)));
+    const NCAP = maxN > 10 ? 20 : 10;   /* الأعداد لحد ٢٠ في كي جي ٢، وعشرة زي ما هي في كي جي ١ */
+    const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(NCAP, maxN + 3)));
 
     const ctx = { lesson, wordCards, countCards, shapeCards, wordPool, picPool, shapePool, letters, NPOOL, add, r };
 
