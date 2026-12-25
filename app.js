@@ -6,6 +6,7 @@
   "use strict";
 
   const D = window.BOSTAN;
+  const SCH = D.school || { name: "مدرسة البستان", short: "البستان", stage: "رياض الأطفال", tagline: "", intro: "", footer: "" };
   const app = document.getElementById("app");
   const KEY = "bostan.v1";
   const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -196,6 +197,15 @@
   }
   function poolFor(subject, lesson) { return pools.get(lesson.id) || buildPool(subject, lesson); }
 
+  /* ---------------- شعار المدرسة ---------------- */
+  function crest(cls) {
+    return '<svg class="crest ' + (cls || "") + '" viewBox="0 0 40 44" aria-hidden="true">' +
+      '<path d="M20 2 L37 8v14c0 11-8 17-17 20C11 39 3 33 3 22V8Z" fill="#0B4A3A"/>' +
+      '<path d="M20 6 L33 11v11c0 8.6-6.3 13.4-13 16-6.7-2.6-13-7.4-13-16V11Z" fill="#147A61"/>' +
+      '<path d="M20 13l2.6 5.6 6 .7-4.4 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.4-4.2 6-.7Z" fill="#F5C15A"/>' +
+      "</svg>";
+  }
+
   /* ---------------- رسم الأشكال ---------------- */
   function shapeHTML(shape, color, cls) {
     const c = color || "#16755C";
@@ -246,8 +256,8 @@
 
   function header(back) {
     return '<header class="topbar">' +
-      (back ? '<a class="iconbtn" href="' + back + '" aria-label="رجوع">›</a>' : '<span class="brandmark" aria-hidden="true">🌿</span>') +
-      '<a class="brand" href="#/">بستان</a>' +
+      (back ? '<a class="iconbtn" href="' + back + '" aria-label="رجوع">›</a>' : crest()) +
+      '<a class="brand" href="#/">' + esc(SCH.name) + "</a>" +
       '<div class="topright">' +
         '<span class="pill pts" title="نقطك">⭐ <b id="pts">' + ar(S.pts) + "</b></span>" +
         '<button class="iconbtn sound" data-act="sound" aria-label="الصوت">' + (S.sound ? "🔊" : "🔇") + "</button>" +
@@ -260,8 +270,9 @@
     const p = gradeProgress(kg);
     let html = header("");
     html += '<section class="hero">' +
-      '<h1>اتعلّم، العب،<br>واجمع ملصقات</h1>' +
-      '<p>دروس بالصور، وأسئلة بعد كل درس، وملصق بتاخده لما تخلص.</p>' +
+      '<p class="kicker">' + esc(SCH.name) + " · " + esc(SCH.stage) + "</p>" +
+      "<h1>اتعلّم، العب،<br>واجمع ملصقات</h1>" +
+      "<p>" + esc(SCH.intro) + "</p>" +
       '<a class="btn big" href="#/g/kg1">ابدأ من كي جي ١</a>' +
       '<div class="herochips"><span>🎯 ١٠٠ سؤال لكل درس</span><span>⭐ ' + ar(totalStars()) + ' نجمة</span></div>' +
       "</section>";
@@ -296,7 +307,7 @@
       '<textarea id="code" class="field" dir="ltr" rows="3" placeholder="الكود هنا"></textarea>' +
       '<div class="row"><button class="btn" data-act="code-out">اعمل كود</button><button class="btn ghost" data-act="code-in">رجّع تقدّمي</button></div>' +
       '<p id="codemsg" class="msg" role="status"></p></details>';
-    html += '<p class="foot">تقدّمك محفوظ على جهازك · بستان</p>';
+    html += '<p class="foot">' + esc(SCH.footer) + " · " + esc(SCH.name) + "</p>";
     return html;
   }
 
@@ -611,6 +622,7 @@
   window.addEventListener("hashchange", () => { route(); });
 
   /* ---------------- تشغيل ---------------- */
+  document.title = SCH.name + " — " + SCH.tagline;
   route();
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
