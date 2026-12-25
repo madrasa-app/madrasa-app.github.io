@@ -238,6 +238,22 @@ button { font-family: inherit; color: inherit; }
   min-height: 84px; border-radius: 18px; background: #FBF5E8; padding: 6px;
 }
 .cardvis .emo { font-size: 44px; line-height: 1; }
+/* كروت الكلمات: تنطق لما تتضغط (لو الجهاز فيه صوت عربي) */
+button.pcard {
+  font: inherit; color: inherit; width: 100%; cursor: pointer; position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+button.pcard:active { transform: translateY(1px); }
+.pcard b.tash { font-size: 19px; line-height: 2; }
+.saymark {
+  position: absolute; inset-inline-start: 9px; top: 8px; line-height: 1;
+  font-size: 13px; opacity: .38; display: none;
+}
+html.ar-voice .saymark { display: block; }
+.pcard.speaking .saymark { opacity: 1; animation: saypulse .7s ease 2; }
+@keyframes saypulse { 50% { transform: scale(1.4); } }
+.sayhint { display: none; margin: 10px 2px 0; color: var(--muted); font-size: 12px; text-align: center; }
+html.ar-voice .sayhint { display: block; }
 .countvis { flex-wrap: wrap; gap: 2px; }
 .countvis .emo { font-size: 22px; }
 .shape { width: 54px; height: 54px; }

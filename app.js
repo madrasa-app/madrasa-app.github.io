@@ -119,7 +119,8 @@
   /* كلمة، وبعدها سكتة صغيرة يردد فيها الطفل، وبعدها الكلمة تاني.
      الضغط تاني = يبدأ من الأول. */
   function sayWord(text, btn) {
-    if (!hasTTS() || !arVoice || !S.sound || !text) return;
+    if (!hasTTS() || !S.sound || !text) return;
+    if (!arVoice) { findArVoice(); if (!arVoice) return; }
     const seq = ++speakSeq;
     try { window.speechSynthesis.cancel(); } catch (e) {}
     app.querySelectorAll(".pcard.speaking").forEach(b => b.classList.remove("speaking"));
