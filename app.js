@@ -11,7 +11,7 @@
   /* مفاتيح الميزات: كل ميزة بتتفتح أو تتقفل من data.js */
   const F = Object.assign({
     points: true, stars: true, activity: true, quiz: true, stickers: true,
-    album: true, backup: true, sound: true, levels: 10, perLevel: 10
+    album: true, backup: true, sound: true, speak: true, levels: 10, perLevel: 10
   }, D.features || {});
   const TOTAL_Q = Math.max(10, (F.levels || 10) * (F.perLevel || 10));
   const app = document.getElementById("app");
@@ -73,6 +73,70 @@
   const sndGood = () => { tone(660, 0.14, 0); tone(880, 0.16, 0.1); };
   const sndBad = () => { tone(220, 0.18, 0, "triangle"); };
   const sndWin = () => { tone(660, 0.14, 0); tone(880, 0.14, 0.12); tone(1100, 0.22, 0.24); };
+
+  /* ---------------- نطق الكلمة بصوت عربي من المتصفح ----------------
+     من غير أي ملف صوت ولا نت ولا حساب.
+     لو الجهاز مفيهوش صوت عربي: مفيش علامة نطق، ومفيش أي حاجة مكسورة. */
+  const hasTTS = () => !!(F.speak && window.speechSynthesis && window.SpeechSynthesisUtterance);
+  let arVoice = null, speakSeq = 0;
+  function refreshVoiceUI() {
+    const on = !!(hasTTS() && arVoice && S.sound);
+    document.documentElement.classList.toggle("ar-voice", on);
+  }
+  function findArVoice() {
+    if (!hasTTS()) { refreshVoiceUI(); return; }
+    let vs = [];
+    try { vs = window.speechSynthesis.getVoices() || []; } catch (e) {}
+    const ar = vs.filter(v => /^ar/i.test(v.lang || ""));
+    arVoice = ar.find(v => /-?(EG|SA)\b/i.test(v.lang || "")) || ar[0] || null;
+    refreshVoiceUI();
+  }
+  if (hasTTS()) {
+    findArVoice();
+    try { window.speechSynthesis.addEventListener("voiceschanged", findArVoice); }
+    catch (e) { window.speechSynthesis.onvoiceschanged = findArVoice; }
+    setTimeout(findArVoice, 800);
+    setTimeout(findArVoice, 2000);
+  }
+
+  /* ينطق مرة واحدة، وبيرجع وعد بيخلص سواء نجح أو فشل */
+  function sayOnce(text, rate) {
+    return new Promise(done => {
+      let fin = false;
+      const end = () => { if (!fin) { fin = true; done(); } };
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        if (arVoice) u.voice = arVoice;
+        u.lang = (arVoice && arVoice.lang) || "ar-EG";
+        u.rate = rate; u.pitch = 1; u.volume = 1;
+        u.onend = end; u.onerror = end;
+        window.speechSynthesis.speak(u);
+      } catch (e) { end(); }
+      setTimeout(end, 3200);
+    });
+  }
+
+  /* كلمة، وبعدها سكتة صغيرة يردد فيها الطفل، وبعدها الكلمة تاني.
+     الضغط تاني = يبدأ من الأول. */
+  function sayWord(text, btn) {
+    if (!hasTTS() || !arVoice || !S.sound || !text) return;
+    const seq = ++speakSeq;
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    app.querySelectorAll(".pcard.speaking").forEach(b => b.classList.remove("speaking"));
+    if (btn) btn.classList.add("speaking");
+    setTimeout(() => {
+      if (seq !== speakSeq) return;
+      (async () => {
+        await sayOnce(text, 0.8);
+        if (seq !== speakSeq) return;
+        await new Promise(r => setTimeout(r, 1150));
+        if (seq !== speakSeq) return;
+        await sayOnce(text, 0.85);
+        if (seq === speakSeq && btn) btn.classList.remove("speaking");
+      })();
+    }, 90);
+  }
+  const isAr = s => /[\u0600-\u06FF]/.test(String(s || ""));
 
   /* ---------------- بناء أسئلة الدرس ----------------
      كل سؤال بيتولّد من كروت الدرس نفسها + أسئلة مكتوبة عندنا.
@@ -424,6 +488,7 @@
     html += '<p class="lead">' + esc(lesson.intro) + "</p>";
 
     html += '<div class="cards">';
+    let anySay = false;
     (lesson.cards || []).forEach(c => {
       let vis = "";
       if (c.n) {
@@ -435,9 +500,18 @@
       } else {
         vis = '<span class="cardvis"><span class="emo">' + c.e + "</span></span>";
       }
-      html += '<div class="card pcard">' + vis + "<b>" + esc(c.w) + "</b><small>" + esc(c.note || "") + "</small></div>";
+      /* الكلمة بالتشكيل لو موجود، والنطق لو الجهاز فيه صوت عربي */
+      const word = c.t || c.w || "";
+      const say = c.w && isAr(c.w) ? word : "";
+      if (say) anySay = true;
+      const tag = say ? "button" : "div";
+      const attrs = say ? ' type="button" data-say="' + esc(say) + '"' : "";
+      html += "<" + tag + ' class="card pcard' + (say ? " say" : "") + '"' + attrs + ">" +
+        (say ? '<span class="saymark" aria-hidden="true">🔊</span>' : "") + vis +
+        "<b" + (c.t ? ' class="tash"' : "") + ">" + esc(word) + "</b><small>" + esc(c.note || "") + "</small></" + tag + ">";
     });
     html += "</div>";
+    if (anySay) html += '<p class="sayhint">دوس على الكلمة تسمعها، وبعدها سيب له وقت يرددها.</p>';
 
     if (F.activity) {
       html += '<div class="cta">' +
@@ -672,12 +746,14 @@
 
   /* ---------------- الأحداث ---------------- */
   document.addEventListener("click", e => {
+    const say = e.target.closest("[data-say]");
+    if (say) { sayWord(say.getAttribute("data-say"), say); return; }
     const opt = e.target.closest("[data-opt]");
     if (opt) { answer(+opt.dataset.opt); return; }
     const el = e.target.closest("[data-act]");
     if (!el) return;
     const a = el.dataset.act;
-    if (a === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; }
+    if (a === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; refreshVoiceUI(); }
     if (a === "quit") { if (run) location.hash = run.mode === "act" ? "#/l/" + run.lid : "#/l/" + run.lid; }
     if (a === "again") { if (run) startQuiz(run.lid, run.levelIdx, run.mode); }
     if (a === "code-out") codeOut();
