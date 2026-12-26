@@ -464,7 +464,7 @@
     });
 
     /* مدخل المعلّم: صفحة منفصلة على نفس الموقع */
-    html += '<a class="card teachlink" href="/moallem/" target="_blank" rel="noopener">' +
+    html += '<a class="card teachlink" href="/moallem/#/dash" target="_blank" rel="noopener">' +
       '<span class="ticon">🧑‍🏫</span>' +
       '<span class="grow"><b>للمعلّم: مجموعتك وحضورك</b>' +
       '<small>لو انت معلّم — صفحة لمجموعتك ومواعيدها، وحضور ودرجات ومصاريف، وكود لولي الأمر. الطالب مش محتاج يفتحها.</small></span>' +
