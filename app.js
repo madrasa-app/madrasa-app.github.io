@@ -18,7 +18,8 @@
   const KEY = "bostan.v1";
   const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
   const ar = n => String(n).replace(/[0-9]/g, d => AR_DIGITS[+d]);
-  const NUMERALS = ["١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "١٠", "١١", "١٢", "١٣", "١٤", "١٥", "١٦", "١٧", "١٨", "١٩", "٢٠"];
+  /* الأرقام العربية من ١ لـ ١٠٠ */
+  const NUMERALS = Array.from({length: 100}, (_, i) => String(i + 1).replace(/[0-9]/g, d => "٠١٢٣٤٥٦٧٨٩"[+d]));
   const AR_LETTERS = ["أ", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "ه", "و", "ي"];
   const EN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
@@ -299,7 +300,7 @@
     siblings.filter(c => c.shape).forEach(c => { if (!shapePool.some(p => p.t === c.w)) shapePool.push({ t: c.w, shape: c.shape, color: c.color }); });
     const letters = lesson.letter ? AR_LETTERS : (lesson.lang === "en" ? EN_LETTERS : null);
     const maxN = countCards.length ? Math.max.apply(null, countCards.map(c => c.n)) : 10;
-    const NCAP = maxN > 10 ? 20 : 10;   /* الأعداد لحد ٢٠ في كي جي ٢، وعشرة زي ما هي في كي جي ١ */
+    const NCAP = maxN > 20 ? 100 : (maxN > 10 ? 20 : 10);   /* كي جي ١ لحد ١٠، كي جي ٢ لحد ٢٠، والابتدائي لحد ١٠٠ */
     const NPOOL = NUMERALS.slice(0, Math.max(3, Math.min(NCAP, maxN + 3)));
 
     const ctx = { lesson, wordCards, countCards, shapeCards, wordPool, picPool, shapePool, letters, NPOOL, add, r };
