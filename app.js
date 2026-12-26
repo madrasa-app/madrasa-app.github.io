@@ -23,10 +23,32 @@
   const EN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
   /* ---------------- التخزين: كل حاجة على جهاز صاحب التطبيق ---------------- */
-  const blank = () => ({ pts: 0, levels: {}, act: {}, stickers: {}, sound: true, last: null });
-  let S;
-  try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = blank(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  /* كل طفل على الجهاز ليه ملف باسمه ونجومه. مفيش حساب ولا نت ولا رقم تليفون. */
+  const blank = () => ({ pts: 0, st: 0, levels: {}, act: {}, stickers: {}, sound: true, last: null });
+  let DB;
+  try { DB = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { DB = {}; }
+  if (!DB.kids) {
+    /* ترحيل: تقدّم قديم كان لطفل واحد من غير اسم */
+    const old = (DB.pts != null || DB.levels || DB.stickers) ? DB : null;
+    DB = { cur: "", kids: {} };
+    if (old) {
+      DB.kids.k1 = Object.assign(blank(), old, { name: "" });
+      DB.kids.k1.st = DB.kids.k1.st || Math.round((old.pts || 0) / 10);
+      DB.cur = "k1";
+    }
+  }
+  function newKid(name) {
+    const id = "k" + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100).toString(36);
+    DB.kids[id] = Object.assign(blank(), { name: String(name || "").trim() });
+    return id;
+  }
+  if (!DB.cur || !DB.kids[DB.cur]) DB.cur = newKid("");
+  let S = DB.kids[DB.cur];
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} };
+  const kidStars = k => (DB.kids[k].st || 0);
+  const boardList = () => Object.keys(DB.kids)
+    .map(k => ({ id: k, name: DB.kids[k].name || "بطل", st: kidStars(k) }))
+    .sort((a, b) => b.st - a.st);
 
   /* ---------------- أدوات صغيرة ---------------- */
   const hashStr = s => { let h = 5381; for (const c of String(s)) h = (h * 33 + c.codePointAt(0)) >>> 0; return h >>> 0; };
@@ -376,7 +398,9 @@
       (back ? '<a class="iconbtn" href="' + back + '" aria-label="رجوع">›</a>' : crest()) +
       '<a class="brand" href="#/">' + esc(SCH.name) + "</a>" +
       '<div class="topright">' +
-        (F.points ? '<span class="pill pts" title="نقطك">⭐ <b id="pts">' + ar(S.pts) + "</b></span>" : "") +
+        (F.stars_total
+          ? '<a class="pill pts" href="#/board" title="نجومك ولوحة الترتيب">⭐ <b id="pts">' + ar(S.st || 0) + "</b></a>"
+          : (F.points ? '<span class="pill pts" title="نقطك">⭐ <b id="pts">' + ar(S.pts) + "</b></span>" : "")) +
         (F.sound ? '<button class="iconbtn sound" data-act="sound" aria-label="الصوت">' + (S.sound ? "🔊" : "🔇") + "</button>" : "") +
       "</div></header>";
   }
@@ -396,6 +420,21 @@
         (F.stars ? "<span>⭐ " + ar(totalStars()) + " نجمة</span>" : "") +
       "</div>" +
       "</section>";
+
+    if (F.board) {
+      if (!S.name) {
+        html += '<div class="card block namebox"><b>اسمك إيه؟</b>' +
+          '<small>اكتب اسمك مرة واحدة، وكل نجمة تاخدها هتتحسب ليك.</small>' +
+          '<div class="row"><input id="kidname" class="field" maxlength="14" placeholder="اكتب اسمك">' +
+          '<button class="btn" data-act="setname">يلا نبدأ</button></div>' +
+          '<p id="kidmsg" class="msg" role="status"></p></div>';
+      } else {
+        const rank = boardList().findIndex(x => x.id === DB.cur) + 1;
+        html += '<a class="card boardcard" href="#/board"><span class="board-ico">🏆</span>' +
+          '<span class="grow"><b>أهلاً ' + esc(S.name) + '</b><small>⭐ ' + ar(S.st || 0) +
+          ' نجمة · ترتيبك ' + ar(rank) + '</small></span><span class="chev">‹</span></a>';
+      }
+    }
 
     if (last) {
       html += '<a class="card continue" href="#/l/' + last.lesson.id + '">' +
@@ -555,6 +594,30 @@
     return html;
   }
 
+  function viewBoard() {
+    const list = boardList();
+    let html = header("#/");
+    html += '<h1 class="pagetitle">🏆 لوحة النجوم</h1>';
+    html += '<p class="lead">الترتيب هنا على الجهاز ده بس. النجوم بتتحسب على الجهاز، مفيش نت ولا حساب ولا رقم تليفون.</p>';
+    html += '<div class="boardlist">';
+    list.forEach((k, i) => {
+      const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : ar(i + 1);
+      const me = k.id === DB.cur;
+      html += '<div class="boardrow' + (me ? " me" : "") + '"><span class="medal">' + medal + "</span>" +
+        '<span class="grow"><b>' + esc(k.name) + (me ? " (أنت)" : "") + "</b><small>⭐ " + ar(k.st) + " نجمة</small></span>" +
+        (me ? '<span class="here">اللاعب دلوقتي</span>' : '<button class="btn ghost mini" data-play="' + k.id + '">العب باسمه</button>') +
+        "</div>";
+    });
+    html += "</div>";
+    html += '<div class="card block addkid"><b>زوّد طفل تاني</b>' +
+      '<small>لو الجهاز بيتشترك بين أكتر من طفل، كل واحد يبقى ليه اسمه ونجومه، والترتيب بيبقى بينهم.</small>' +
+      '<div class="row"><input id="newkid" class="field" maxlength="14" placeholder="اسم الطفل">' +
+      '<button class="btn" data-act="addkid">زوّد</button></div>' +
+      '<p id="kidmsg" class="msg" role="status"></p></div>';
+    html += '<p class="foot">النجوم محفوظة على الجهاز ده. لو عايز تنقلها لجهاز تاني، استخدم كود النقل من الصفحة الرئيسية.</p>';
+    return html;
+  }
+
   function viewMissing() {
     return header("#/") + '<div class="empty"><div class="big">🚧</div><p>الصفحة دي مش موجودة.</p><a class="btn" href="#/">ارجع للرئيسية</a></div>';
   }
@@ -619,7 +682,15 @@
       if (idx === k && !ok) b.classList.add("wrong");
     });
     const feed = document.getElementById("qfeed");
-    if (ok) { run.score++; sndGood(); feed.className = "qfeed show good"; feed.textContent = "أحسنت! ✅"; }
+    if (ok) {
+      run.score++; sndGood();
+      S.st = (S.st || 0) + 1; save();
+      const pel = document.getElementById("pts");
+      if (pel) pel.textContent = ar(S.st);
+      feed.className = "qfeed show good";
+      feed.textContent = "أحسنت! ⭐ نجمة";
+      starFly();
+    }
     else { sndBad(); feed.className = "qfeed show bad"; feed.textContent = "الإجابة الصح: " + q.opts[q.ai].t; }
     setTimeout(() => {
       run.locked = false;
@@ -682,6 +753,16 @@
     window.scrollTo(0, 0);
   }
 
+  /* نجمة بتطير لفوق لما الطفل يجاوب صح */
+  function starFly() {
+    if (!F.stars_total) return;
+    const s = document.createElement("div");
+    s.className = "starfly";
+    s.textContent = "⭐";
+    document.body.appendChild(s);
+    setTimeout(() => { try { s.remove(); } catch (e) {} }, 1100);
+  }
+
   function confetti() {
     const box = document.createElement("div");
     box.className = "confetti";
@@ -716,7 +797,9 @@
     try {
       const obj = JSON.parse(decodeURIComponent(escape(atob(ta.value.trim()))));
       if (!obj || typeof obj !== "object") throw new Error("bad");
-      S = Object.assign(blank(), obj);
+      const keepName = S.name;
+      Object.assign(DB.kids[DB.cur], blank(), obj, { name: keepName });
+      S = DB.kids[DB.cur];
       save();
       route();
     } catch (e) {
@@ -732,6 +815,7 @@
     s: p => viewSubject(p[1], p[2]),
     l: p => viewLesson(p[1]),
     album: p => (F.album ? viewAlbum(p[1]) : viewMissing()),
+    board: () => (F.board ? viewBoard() : viewMissing()),
     q: p => { app.innerHTML = ""; if (!F.quiz) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], parseInt(p[2], 10) || 0, "level"); return null; },
     a: p => { app.innerHTML = ""; if (!F.activity) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], 0, "act"); return null; }
   };
@@ -748,6 +832,12 @@
 
   /* ---------------- الأحداث ---------------- */
   document.addEventListener("click", e => {
+    const play = e.target.closest("[data-play]");
+    if (play) {
+      const id = play.getAttribute("data-play");
+      if (DB.kids[id]) { DB.cur = id; S = DB.kids[id]; save(); location.hash = "#/"; route(); }
+      return;
+    }
     const say = e.target.closest("[data-say]");
     if (say) { sayWord(say.getAttribute("data-say"), say); return; }
     const opt = e.target.closest("[data-opt]");
@@ -758,6 +848,18 @@
     if (a === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; refreshVoiceUI(); }
     if (a === "quit") { if (run) location.hash = run.mode === "act" ? "#/l/" + run.lid : "#/l/" + run.lid; }
     if (a === "again") { if (run) startQuiz(run.lid, run.levelIdx, run.mode); }
+    if (a === "setname") {
+      const inp = document.getElementById("kidname");
+      const n = (inp && inp.value || "").trim();
+      if (n.length < 2) { const m = document.getElementById("kidmsg"); if (m) m.textContent = "اكتب اسم من حرفين على الأقل."; return; }
+      S.name = n; save(); route();
+    }
+    if (a === "addkid") {
+      const inp = document.getElementById("newkid");
+      const n = (inp && inp.value || "").trim();
+      if (n.length < 2) { const m = document.getElementById("kidmsg"); if (m) m.textContent = "اكتب اسم من حرفين على الأقل."; return; }
+      DB.cur = newKid(n); S = DB.kids[DB.cur]; save(); location.hash = "#/"; route();
+    }
     if (a === "code-out") codeOut();
     if (a === "code-in") codeIn();
   });
