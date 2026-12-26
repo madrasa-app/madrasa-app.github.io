@@ -488,7 +488,7 @@
       html += '<a class="card subject" href="#/s/' + g.id + "/" + s.id + '" style="--c:' + s.color + '">' +
         '<span class="sicon">' + s.icon + "</span>" +
         "<h3>" + esc(s.name) + "</h3>" +
-        "<small>" + esc(s.full) + "</small>" +
+        (s.full && s.full !== s.name ? "<small>" + esc(s.full) + "</small>" : "") +
         '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
         "<small>" + (readyN ? ar(readyN) + " من " + ar(s.lessons.length) + " درس" : "الدروس بتتضاف") + "</small></a>";
     });
