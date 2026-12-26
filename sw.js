@@ -1,7 +1,8 @@
 /* بستان — التخزين المؤقت: بيجيب الجديد من النت الأول، ولو مفيش نت بيشتغل من الكاش */
-const V = "bostan-v21";
+const V = "bostan-v22";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "data.js", "manifest.webmanifest",
+  "print/discover-p1-activity.pdf",
   "icons/icon-192.png", "icons/icon-512.png",
   "fonts/baloo-arabic-700.woff2", "fonts/baloo-latin-700.woff2",
   "fonts/cairo-arabic-400.woff2", "fonts/cairo-latin-400.woff2"

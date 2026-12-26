@@ -505,6 +505,19 @@
     html += '<p class="lead">' + esc(s.full) + " · " + esc(g.name) + "</p>";
     html += '<div class="lessonlist">';
     s.lessons.forEach((l, i) => {
+      /* النشاط: مالوش أسئلة، ليه أيام متابعة */
+      if (l.kind === "activity") {
+        const ax = (S.act && S.act[l.id]) || { days: {} };
+        const dn = Object.keys(ax.days || {}).length;
+        const tt = l.days || 7;
+        html += '<a class="card lessonrow" href="#/l/' + l.id + '">' +
+          '<span class="lnum">' + ar(i + 1) + "</span>" +
+          '<span class="lico">' + (l.icon || "🌱") + "</span>" +
+          '<span class="grow"><b>' + esc(l.title) + "</b><small>نشاط بيت · " + ar(dn) + " من " + ar(tt) + " يوم</small></span>" +
+          '<span class="lstat">' + (S.stickers[l.id] ? '<span class="sticker-mini">' + l.sticker.e + "</span>" : (dn ? starsLine(Math.min(3, Math.ceil(dn / (tt / 3)))) : "")) + "</span>" +
+          "</a>";
+        return;
+      }
       if (l.ready === false) {
         html += '<div class="card lessonrow soon">' +
           '<span class="lnum">' + ar(i + 1) + "</span>" +
@@ -534,6 +547,7 @@
     if (!f) return viewMissing();
     const { grade, subject, lesson } = f;
     if (lesson.ready === false) return viewComing(grade, subject, lesson);
+    if (lesson.kind === "activity") return viewActivity(grade, subject, lesson);
     const p = poolFor(subject, lesson);
     const got = S.levels[lid] || {};
     let html = header("#/s/" + grade.id + "/" + subject.id);
@@ -638,6 +652,61 @@
       "<b>الدرس ده لسه بيتجهّز</b>" +
       "<p>بنكتب كل درس بنفس الطريقة: كلمات بالتشكيل، صوت، وأسئلة. لما يخلص هيتفتح هنا على طول.</p>" +
       '<a class="btn" href="#/s/' + grade.id + "/" + subject.id + '">ارجع للمادة</a></div>';
+    return html;
+  }
+
+  /* ---------------- النشاط: خطوات البيت ومتابعة الأيام ---------------- */
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function actState(lid) {
+    if (!S.act) S.act = {};
+    if (!S.act[lid]) S.act[lid] = { start: todayKey(), days: {} };
+    if (!S.act[lid].days) S.act[lid].days = {};
+    return S.act[lid];
+  }
+  function viewActivity(grade, subject, lesson) {
+    const st = actState(lesson.id);
+    const t = todayKey();
+    const days = lesson.days || 7;
+    const done = Object.keys(st.days).length;
+    const canToday = !st.days[t];
+    let html = header("#/s/" + grade.id + "/" + subject.id);
+    html += '<h1 class="pagetitle">' + lesson.icon + " " + esc(lesson.title) + "</h1>";
+    html += '<p class="lead">' + esc(lesson.intro || "") + "</p>";
+    html += '<div class="steps">';
+    (lesson.steps || []).forEach((x, i) => {
+      html += '<div class="card step"><span class="snum">' + ar(i + 1) + "</span>" +
+        '<span class="sico">' + x.e + "</span>" +
+        '<span class="grow"><b>' + esc(x.title) + "</b><small>" + esc(x.note || "") + "</small></span></div>";
+    });
+    html += "</div>";
+    if (lesson.sheet) {
+      html += '<div class="card sheetbox"><span class="grow"><b>الورقة على ورق</b>' +
+        "<small>نفس النشاط مطبوع في صفحتين، لو تحب تطبعه وتعلّقه.</small></span>" +
+        '<a class="btn mini" href="' + lesson.sheet + '" target="_blank" rel="noopener" download>نزّل الورقة</a></div>';
+    }
+    html += '<div class="card trackbox">' +
+      '<div class="trackhead"><b>متابعة ' + ar(days) + " أيام</b><small>" + ar(done) + " من " + ar(days) + " يوم</small></div>" +
+      '<div class="daygrid">';
+    for (let i = 0; i < days; i++) {
+      const on = i < done;
+      html += '<span class="daycell' + (on ? " on" : "") + '"><b>' + ar(i + 1) + "</b><small>" + (on ? "✓" : "·") + "</small></span>";
+    }
+    html += "</div>";
+    html += canToday
+      ? '<button class="btn wide" data-act="checkin" data-lid="' + lesson.id + '">سجّل النهارده ✓</button>'
+      : '<div class="alreadydone">سجّلت النهارده ✓ — كمّل بكرة.</div>';
+    html += '<small class="hintline">النجمة بتتاخد على المتابعة اليومية، مش على إجابة. لو غبت يوم مفيش عقاب، وبتكمّل من يومك عادي.</small>';
+    html += "</div>";
+    if (lesson.talk && lesson.talk.length) {
+      html += '<h2 class="sect">كلام مع الطفل</h2><div class="talk">';
+      lesson.talk.forEach((q, i) => {
+        html += '<div class="card talkrow"><span class="lnum">' + ar(i + 1) + '</span><span class="grow">' + esc(q) + "</span></div>";
+      });
+      html += "</div>";
+    }
     return html;
   }
 
@@ -872,6 +941,22 @@
     if (a === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; refreshVoiceUI(); }
     if (a === "quit") { if (run) location.hash = run.mode === "act" ? "#/l/" + run.lid : "#/l/" + run.lid; }
     if (a === "again") { if (run) startQuiz(run.lid, run.levelIdx, run.mode); }
+    if (a === "checkin") {
+      const lid = el.getAttribute("data-lid");
+      const st = actState(lid);
+      const t = todayKey();
+      const f = findLesson(lid);
+      const days = (f && f.lesson.days) || 7;
+      if (!st.days[t] && Object.keys(st.days).length < days) {
+        st.days[t] = true;
+        S.st = (S.st || 0) + 1;
+        if (Object.keys(st.days).length >= days && f) S.stickers[lid] = true;
+        save();
+        if (S.sound) { tone(660, .09); setTimeout(() => tone(880, .13), 110); }
+        route();
+      }
+      return;
+    }
     if (a === "setname") {
       const inp = document.getElementById("kidname");
       const n = (inp && inp.value || "").trim();

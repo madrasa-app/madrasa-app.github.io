@@ -434,3 +434,38 @@ a.pill { text-decoration: none; }
 .soonbox b { display: block; font-size: 17px; margin: 8px 0 4px; }
 .soonbox p { color: var(--muted); font-size: 13px; line-height: 1.9; margin: 0 0 14px; }
 .soonbox .btn { display: inline-block; }
+
+
+/* ---- النشاط: خطوات البيت ومتابعة الأيام ---- */
+.steps { display: grid; gap: 10px; }
+.step { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
+.step .snum {
+  width: 26px; height: 26px; border-radius: 50%; background: #EAF4EF; color: var(--brand);
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: 0 0 auto;
+}
+.step .sico { font-size: 26px; flex: 0 0 auto; }
+.step b { display: block; font-size: 15px; }
+.step small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.85; }
+.sheetbox { display: flex; align-items: center; gap: 12px; padding: 13px 14px; margin-top: 12px; }
+.sheetbox b { display: block; font-size: 14.5px; }
+.sheetbox small { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.trackbox { padding: 14px 15px; margin-top: 12px; }
+.trackhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.trackhead b { font-size: 15px; }
+.trackhead small { color: var(--muted); font-size: 12.5px; }
+.daygrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 12px; }
+.daycell { text-align: center; padding: 7px 2px; border-radius: 10px; background: #FBF8F0; border: 1px solid var(--line); }
+.daycell b { display: block; font-size: 12px; color: var(--muted); }
+.daycell small { font-size: 12px; color: #C9BFA6; }
+.daycell.on { background: #EAF4EF; border-color: #BFDCCF; }
+.daycell.on b { color: var(--brand); }
+.daycell.on small { color: var(--brand); font-weight: 700; }
+.btn.wide { display: block; width: 100%; text-align: center; }
+.alreadydone {
+  text-align: center; font-size: 13.5px; font-weight: 700; color: var(--brand);
+  background: #EAF4EF; border-radius: 12px; padding: 11px;
+}
+.hintline { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.9; }
+.sect { font-size: 16px; margin: 18px 0 8px; }
+.talk { display: grid; gap: 8px; }
+.talkrow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14px; }
