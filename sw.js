@@ -1,5 +1,5 @@
 /* بستان — التخزين المؤقت: بيجيب الجديد من النت الأول، ولو مفيش نت بيشتغل من الكاش */
-const V = "bostan-v23";
+const V = "bostan-v24";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "data.js", "manifest.webmanifest",
   "print/discover-p1-activity.pdf",
