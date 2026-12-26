@@ -513,7 +513,7 @@
         html += '<a class="card lessonrow" href="#/l/' + l.id + '">' +
           '<span class="lnum">' + ar(i + 1) + "</span>" +
           '<span class="lico">' + (l.icon || "🌱") + "</span>" +
-          '<span class="grow"><b>' + esc(l.title) + "</b><small>نشاط بيت · " + ar(dn) + " من " + ar(tt) + " يوم</small></span>" +
+          '<span class="grow"><b>' + esc(l.title) + "</b><small>نشاط بيت · " + ar(dn) + " من " + ar(tt) + " أيام</small></span>" +
           '<span class="lstat">' + (S.stickers[l.id] ? '<span class="sticker-mini">' + l.sticker.e + "</span>" : (dn ? starsLine(Math.min(3, Math.ceil(dn / (tt / 3)))) : "")) + "</span>" +
           "</a>";
         return;
@@ -688,7 +688,7 @@
         '<a class="btn mini" href="' + lesson.sheet + '" target="_blank" rel="noopener" download>نزّل الورقة</a></div>';
     }
     html += '<div class="card trackbox">' +
-      '<div class="trackhead"><b>متابعة ' + ar(days) + " أيام</b><small>" + ar(done) + " من " + ar(days) + " يوم</small></div>" +
+      '<div class="trackhead"><b>متابعة ' + ar(days) + " أيام</b><small>" + ar(done) + " من " + ar(days) + " أيام</small></div>" +
       '<div class="daygrid">';
     for (let i = 0; i < days; i++) {
       const on = i < done;
