@@ -389,8 +389,9 @@
   function gradeProgress(g) {
     const subjects = g.subjects || [];
     const lessons = subjects.reduce((n, s) => n + s.lessons.length, 0);
+    const ready = subjects.reduce((n, s) => n + s.lessons.filter(l => l.ready !== false).length, 0);
     const done = subjects.reduce((n, s) => n + s.lessons.filter(l => S.stickers[l.id]).length, 0);
-    return { lessons, done };
+    return { lessons, ready, done };
   }
 
   function header(back) {
@@ -451,10 +452,10 @@
           html += '<div class="card grade locked"><span class="gnum">' + esc(g.name) + '</span><small>قريبًا</small></div>';
         } else {
           const pr = gradeProgress(g);
-          const pct = pr.lessons ? Math.round((pr.done / pr.lessons) * 100) : 0;
+          const pct = pr.ready ? Math.round((pr.done / pr.ready) * 100) : 0;
           html += '<a class="card grade" href="#/g/' + g.id + '">' +
             '<span class="gnum">' + esc(g.name) + "</span>" +
-            '<small>' + ar(pr.lessons) + " درس · " + ar(pr.done) + " ملصق</small>" +
+            '<small>' + (pr.ready ? ar(pr.ready) + " من " + ar(pr.lessons) + " درس جاهز" : "الدروس بتتضاف") + "</small>" +
             '<span class="bar"><i style="width:' + pct + '%"></i></span></a>';
         }
       });
@@ -476,19 +477,20 @@
     let html = header("#/");
     html += '<h1 class="pagetitle">' + esc(g.name) + "</h1>";
     const pr = gradeProgress(g);
-    html += '<p class="lead">' + ar(pr.lessons) + " درس في " + ar((g.subjects || []).length) + " مواد · خدت " + ar(pr.done) + " ملصق</p>";
+    html += '<p class="lead">' + ar((g.subjects || []).length) + " مواد · " + ar(pr.ready) + " درس جاهز من " + ar(pr.lessons) + " · خدت " + ar(pr.done) + " ملصق</p>";
     if (F.album) html += '<a class="card albumcard" href="#/album/' + g.id + '">' +
       '<span class="album-ico">🏅</span><span class="grow"><b>ألبوم الملصقات</b><small>' + ar(pr.done) + " من " + ar(pr.lessons) + "</small></span><span class=\"chev\">‹</span></a>";
     html += '<div class="grid subj">';
     (g.subjects || []).forEach(s => {
+      const readyN = s.lessons.filter(l => l.ready !== false).length;
       const done = s.lessons.filter(l => S.stickers[l.id]).length;
-      const pct = Math.round((done / s.lessons.length) * 100);
+      const pct = readyN ? Math.round((done / readyN) * 100) : 0;
       html += '<a class="card subject" href="#/s/' + g.id + "/" + s.id + '" style="--c:' + s.color + '">' +
         '<span class="sicon">' + s.icon + "</span>" +
         "<h3>" + esc(s.name) + "</h3>" +
         "<small>" + esc(s.full) + "</small>" +
         '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
-        "<small>" + ar(s.lessons.length) + " دروس · " + ar(done) + " ملصق</small></a>";
+        "<small>" + (readyN ? ar(readyN) + " من " + ar(s.lessons.length) + " درس" : "الدروس بتتضاف") + "</small></a>";
     });
     html += "</div>";
     return html;
@@ -502,6 +504,14 @@
     html += '<p class="lead">' + esc(s.full) + " · " + esc(g.name) + "</p>";
     html += '<div class="lessonlist">';
     s.lessons.forEach((l, i) => {
+      if (l.ready === false) {
+        html += '<div class="card lessonrow soon">' +
+          '<span class="lnum">' + ar(i + 1) + "</span>" +
+          '<span class="lico">' + (l.icon || "📘") + "</span>" +
+          '<span class="grow"><b>' + esc(l.title) + "</b><small>الدروس بتتضاف هنا قريب</small></span>" +
+          '<span class="lstat soonbadge">قريبًا</span></div>';
+        return;
+      }
       const got = S.levels[l.id] || {};
       const p = poolFor(s, l);
       let st = 0;
@@ -522,6 +532,7 @@
     const f = findLesson(lid);
     if (!f) return viewMissing();
     const { grade, subject, lesson } = f;
+    if (lesson.ready === false) return viewComing(grade, subject, lesson);
     const p = poolFor(subject, lesson);
     const got = S.levels[lid] || {};
     let html = header("#/s/" + grade.id + "/" + subject.id);
@@ -615,6 +626,17 @@
       '<button class="btn" data-act="addkid">زوّد</button></div>' +
       '<p id="kidmsg" class="msg" role="status"></p></div>';
     html += '<p class="foot">النجوم محفوظة على الجهاز ده. لو عايز تنقلها لجهاز تاني، استخدم كود النقل من الصفحة الرئيسية.</p>';
+    return html;
+  }
+
+  function viewComing(grade, subject, lesson) {
+    let html = header("#/s/" + grade.id + "/" + subject.id);
+    html += '<h1 class="pagetitle">' + (lesson.icon || "📘") + " " + esc(lesson.title) + "</h1>";
+    html += '<p class="lead">' + esc(subject.full) + " · " + esc(grade.name) + "</p>";
+    html += '<div class="card block soonbox"><div class="big">🛠️</div>' +
+      "<b>الدرس ده لسه بيتجهّز</b>" +
+      "<p>بنكتب كل درس بنفس الطريقة: كلمات بالتشكيل، صوت، وأسئلة. لما يخلص هيتفتح هنا على طول.</p>" +
+      '<a class="btn" href="#/s/' + grade.id + "/" + subject.id + '">ارجع للمادة</a></div>';
     return html;
   }
 
