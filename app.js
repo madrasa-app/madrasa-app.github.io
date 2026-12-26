@@ -647,7 +647,8 @@
     let html = '<div class="quiztop">' +
       '<button class="iconbtn" data-act="quit" aria-label="اقفل">✕</button>' +
       '<div class="qprog"><i style="width:' + pct + '%"></i></div>' +
-      '<span class="qcount">' + ar(i + 1) + " / " + ar(items.length) + "</span></div>";
+      '<span class="qcount">' + ar(i + 1) + " / " + ar(items.length) + "</span>" +
+      (F.stars_total ? '<span class="qstars">⭐ <b id="pts">' + ar(S.st || 0) + "</b></span>" : "") + "</div>";
     html += '<div class="quizbody">';
     html += '<p class="qask">' + esc(q.t) + "</p>";
     html += visual(q.v);
@@ -725,7 +726,7 @@
     html += '<div class="rstars">' + [0, 1, 2].map(i => '<span class="' + (i < st ? "on" : "off") + '">★</span>').join("") + "</div>";
     html += "<h2>" + (st === 3 ? "ممتاز!" : st === 2 ? "حلو أوي" : st === 1 ? "كويس" : "خلّينا نجرّب تاني") + "</h2>";
     html += '<p class="rscore">' + ar(score) + " صح من " + ar(total) + "</p>";
-    html += '<p class="rgain">+' + ar(gained) + " نقطة</p>";
+    html += '<p class="rgain">' + (F.stars_total ? "⭐ +" + ar(score) + " نجمة · " : "") + "+" + ar(gained) + " نقطة</p>";
 
     if (mode === "act") {
       const pass = score >= 4;
