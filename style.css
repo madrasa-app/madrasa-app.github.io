@@ -469,3 +469,12 @@ a.pill { text-decoration: none; }
 .sect { font-size: 16px; margin: 18px 0 8px; }
 .talk { display: grid; gap: 8px; }
 .talkrow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14px; }
+
+/* مدخل المعلّم على الرئيسية */
+.teachlink {
+  display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 14px;
+  border-style: dashed; border-color: #D9CFB6; background: #FFFDF6;
+}
+.teachlink .ticon { font-size: 26px; flex: 0 0 auto; }
+.teachlink b { display: block; font-size: 15px; }
+.teachlink small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.85; }

@@ -463,6 +463,13 @@
       html += "</div>";
     });
 
+    /* مدخل المعلّم: صفحة منفصلة على نفس الموقع */
+    html += '<a class="card teachlink" href="/moallem/" target="_blank" rel="noopener">' +
+      '<span class="ticon">🧑‍🏫</span>' +
+      '<span class="grow"><b>للمعلّم: مجموعتك وحضورك</b>' +
+      '<small>لو انت معلّم — صفحة لمجموعتك ومواعيدها، وحضور ودرجات ومصاريف، وكود لولي الأمر. الطالب مش محتاج يفتحها.</small></span>' +
+      '<span class="chev">‹</span></a>';
+
     if (F.backup) html += '<details class="card block backup"><summary>📲 انقل تقدّمك لجهاز تاني</summary>' +
       "<p>نجومك وملصقاتك محفوظة على الجهاز ده بس. اعمل كود، والصقه على الجهاز التاني.</p>" +
       '<textarea id="code" class="field" dir="ltr" rows="3" placeholder="الكود هنا"></textarea>' +
