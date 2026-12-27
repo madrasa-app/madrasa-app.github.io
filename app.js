@@ -445,13 +445,6 @@
         '<span class="chev">‹</span></a>';
     }
 
-    /* شهاداتي · الدفتر · الاستراحة */
-    html += '<div class="grid trio">' +
-      '<a class="card minicard" href="#/certs"><span class="gi">🎓</span><b>شهاداتي</b><small>' + ar(certCount()) + ' جاهزة</small></a>' +
-      '<a class="card minicard" href="#/journal"><span class="gi">📓</span><b>دفتر المذاكرة</b><small>' + ar((S.journal || []).length) + ' سطر</small></a>' +
-      '<a class="card minicard" href="#/games"><span class="gi">🫧</span><b>استراحة</b><small>٣ ألعاب</small></a>' +
-      '</div>';
-
     html += '<h2 class="sec">المراحل</h2>';
     D.stages.forEach(st => {
       html += '<h3 class="stagehead">' + st.icon + " " + esc(st.name) + "</h3><div class=\"grid grades\">";
@@ -517,10 +510,6 @@
     let html = header("#/g/" + gid);
     html += '<h1 class="pagetitle"><span style="color:' + s.color + '">' + s.icon + "</span> " + esc(s.name) + "</h1>";
     html += '<p class="lead">' + esc(s.full) + " · " + esc(g.name) + "</p>";
-    const _t = trackState(g, s);
-    if (_t.unlocked) html += '<a class="card certbanner" href="#/cert/' + gid + "/" + sid + '">' +
-      '<span class="gi">🎓</span><span class="grow"><b>شهادة ' + esc(s.name) + ' جاهزة</b>' +
-      '<small>خلّصت كل دروس المادة — افتح شهادتك</small></span><span class="chev">‹</span></a>';
     html += '<div class="lessonlist">';
     s.lessons.forEach((l, i) => {
       /* النشاط: مالوش أسئلة، ليه أيام متابعة */
@@ -918,229 +907,6 @@
     }
   }
 
-  /* ============================================================
-     الشهادات · الدفتر · الاستراحة
-     كلها من غير نت ولا حساب: الشهادة بتتطبع من المتصفح،
-     والدفتر واللعب محفوظين على الجهاز.
-     ============================================================ */
-  const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-  function dateStr(ts) {
-    const d = ts ? new Date(ts) : new Date();
-    return ar(d.getDate()) + " " + MONTHS[d.getMonth()] + " " + ar(d.getFullYear());
-  }
-
-  /* المسار = مادة كاملة في صف. الشهادة بتتفتح لما كل دروس المادة تخلص. */
-  function trackState(g, s) {
-    const ready = s.lessons.filter(l => l.ready !== false);
-    const done = ready.filter(l => S.stickers[l.id]).length;
-    const pct = ready.length ? Math.round((done / ready.length) * 100) : 0;
-    return { ready: ready.length, done: done, pct: pct, unlocked: ready.length > 0 && done >= ready.length };
-  }
-  function certCount() {
-    let n = 0;
-    allGrades().forEach(g => {
-      if (!g.ready) return;
-      (g.subjects || []).forEach(s => { if (trackState(g, s).unlocked) n++; });
-    });
-    return n;
-  }
-  function trackStars(s) {
-    let n = 0;
-    s.lessons.forEach(l => {
-      const got = S.levels[l.id] || {};
-      const p = poolFor(s, l);
-      Object.keys(got).forEach(k => { n += starsFor(got[k], (p.levels[k] || []).length || 10); });
-    });
-    return n;
-  }
-
-  function viewCerts() {
-    let html = header("#/");
-    html += '<h1 class="pagetitle">🎓 شهاداتي</h1>';
-    html += '<p class="lead">شهادة لكل مادة تخلّصها كلها. فيها اسمك واسم المادة، وتقدر تطبعها أو تحفظها PDF.</p>';
-    html += '<div class="card certsum"><span class="gi">🏅</span><span class="grow"><b>' + ar(certCount()) +
-      ' شهادة جاهزة</b><small>كل مادة تخلّصها كلها بتاخد شهادة</small></span></div>';
-    let any = false;
-    D.stages.forEach(st => {
-      st.grades.forEach(g => {
-        if (!g.ready) return;
-        const rows = (g.subjects || []).filter(s => s.lessons.filter(l => l.ready !== false).length > 0);
-        if (!rows.length) return;
-        html += '<h2 class="sec">' + esc(g.name) + '</h2><div class="lessonlist">';
-        rows.forEach(s => {
-          const t = trackState(g, s);
-          any = true;
-          if (t.unlocked) {
-            html += '<a class="card lessonrow certrow" href="#/cert/' + g.id + "/" + s.id + '">' +
-              '<span class="lico">🎓</span>' +
-              '<span class="grow"><b>' + esc(s.name) + '</b><small>شهادة جاهزة · ' + ar(t.done) + ' من ' + ar(t.ready) + ' درس</small></span>' +
-              '<span class="lstat go">افتح ‹</span></a>';
-          } else {
-            html += '<div class="card lessonrow">' +
-              '<span class="lico">' + s.icon + '</span>' +
-              '<span class="grow"><b>' + esc(s.name) + '</b><small>فاضل ' + ar(t.ready - t.done) + ' درس · ' + ar(t.pct) + '%</small>' +
-              '<span class="bar"><i style="width:' + t.pct + '%"></i></span></span>' +
-              '<span class="lstat">🔒</span></div>';
-          }
-        });
-        html += "</div>";
-      });
-    });
-    if (!any) html += '<div class="card block empty">لسه مفيش مواد جاهزة.</div>';
-    return html;
-  }
-
-  function viewCert(gid, sid) {
-    const g = findGrade(gid), s = findSubject(gid, sid);
-    if (!g || !s) return viewMissing();
-    const t = trackState(g, s);
-    let html = header("#/certs");
-    html += '<h1 class="pagetitle">🎓 شهادة المسار</h1>';
-    if (!t.unlocked) {
-      html += '<div class="card block soonbox"><div class="big">🔒</div><b>الشهادة لسه مقفولة</b>' +
-        '<p>خلّص كل دروس «' + esc(s.name) + '» في ' + esc(g.name) + ' وهتتفتح لوحدها. فاضل ' + ar(t.ready - t.done) + ' درس.</p>' +
-        '<span class="bar"><i style="width:' + t.pct + '%"></i></span>' +
-        '<div class="row"><a class="btn" href="#/s/' + gid + "/" + sid + '">كمّل الدروس</a></div></div>';
-      return html;
-    }
-    const key = gid + "/" + sid;
-    S.certs = S.certs || {};
-    if (!S.certs[key]) { S.certs[key] = Date.now(); save(); }
-    const when = dateStr(S.certs[key]);
-    html += '<div class="certwrap"><div class="cert">' +
-      '<div class="cert-orn">🏅</div>' +
-      '<p class="cert-kicker">شهادة إتمام مسار</p>' +
-      '<p class="cert-to">تُمنح إلى</p>' +
-      '<p class="cert-name">' + (S.name ? esc(S.name) : "اسمك هنا") + '</p>' +
-      '<p class="cert-line">لإتمام مسار <b>' + esc(s.name) + '</b><br><span>' + esc(g.name) + '</span></p>' +
-      '<p class="cert-meta">' + ar(t.ready) + ' درس · ' + ar(trackStars(s)) + ' نجمة · ' + when + '</p>' +
-      '<div class="cert-sign"><span>' + esc(SCH.name) + '</span><span>توقيع المعلّم</span></div>' +
-      '</div></div>';
-    if (!S.name) {
-      html += '<div class="card block"><b>اكتب اسمك على الشهادة</b>' +
-        '<div class="row"><input id="certname" class="field" maxlength="20" placeholder="اسمك">' +
-        '<button class="btn" data-act="certname">حطّه</button></div>' +
-        '<p id="certmsg" class="msg" role="status"></p></div>';
-    }
-    html += '<div class="certbtns">' +
-      '<button class="btn" data-act="print">🖨️ اطبع أو احفظ PDF</button>' +
-      '<a class="btn ghost" href="#/certs">كل الشهادات</a></div>';
-    html += '<p class="foot">الشهادة بتتفتح لما تخلّص كل دروس المادة. مفيش حساب ولا نت.</p>';
-    return html;
-  }
-
-  function viewJournal() {
-    const list = S.journal || [];
-    let html = header("#/");
-    html += '<h1 class="pagetitle">📓 دفتر المذاكرة</h1>';
-    html += '<p class="lead">اكتب اللي اتعلمته النهاردة، أو سؤال تحب تسأله بكرة. الدفتر على الجهاز ده.</p>';
-    html += '<div class="card block"><b>سطر جديد</b>' +
-      '<textarea id="jtext" class="field" rows="3" maxlength="500" placeholder="النهاردة اتعلمت..."></textarea>' +
-      '<div class="row"><button class="btn" data-act="jadd">احفظ السطر</button><span class="grow"></span>' +
-      '<small id="jcount">' + ar(list.length) + ' سطر</small></div>' +
-      '<p id="jmsg" class="msg" role="status"></p></div>';
-    if (!list.length) {
-      html += '<div class="card block empty">الدفتر فاضي. أول سطر بيبدأ من هنا.</div>';
-    } else {
-      html += '<div class="jlist">';
-      list.forEach((e, i) => {
-        html += '<div class="card jrow"><div class="grow"><p class="jtext">' + esc(e.x) + '</p>' +
-          '<small class="jdate">' + dateStr(e.t) + '</small></div>' +
-          '<button class="iconbtn jdel" data-act="jdel" data-i="' + i + '" aria-label="امسح">✕</button></div>';
-      });
-      html += "</div>";
-    }
-    return html;
-  }
-
-  /* ---------------- الاستراحة ---------------- */
-  const PALETTE = ["#E4694F", "#F2B23E", "#16755C", "#3C8DBC", "#8E6BC4", "#E06B9C", "#2FA98C", "#8A6A4F"];
-  let gridCells = {}, gridColor = 0, bubbleHits = 0;
-
-  function viewGames() {
-    let html = header("#/");
-    html += '<h1 class="pagetitle">🫧 استراحة</h1>';
-    html += '<p class="lead">خمس دقايق لعب وبعدها نرجع نذاكر. اللعب ده مش عليه نجوم — راحة بس.</p>';
-    html += '<div class="grid games">' +
-      '<a class="card gamecard" href="#/game/color" style="--c:#E4694F"><span class="gi">🎨</span><b>لوّن الشبكة</b><small>املا المربعات بالألوان</small></a>' +
-      '<a class="card gamecard" href="#/game/mandala" style="--c:#8E6BC4"><span class="gi">🌸</span><b>الماندالا</b><small>لوّن بالتناظر</small></a>' +
-      '<a class="card gamecard" href="#/game/bubbles" style="--c:#3C8DBC"><span class="gi">🫧</span><b>فقاقيع</b><small>فرقع اللي تقدر عليه</small></a>' +
-      '</div>';
-    html += '<p class="foot">الاستراحة جزء من المذاكرة. ارجع بعدها لدرسك.</p>';
-    return html;
-  }
-
-  function paletteHTML() {
-    let out = '<div class="palette">';
-    PALETTE.forEach((c, i) => {
-      out += '<button class="sw' + (i === gridColor ? " on" : "") + '" data-act="pick" data-i="' + i +
-        '" style="background:' + c + '" aria-label="لون"></button>';
-    });
-    return out + "</div>";
-  }
-
-  function viewColor() {
-    let html = header("#/games");
-    html += '<h1 class="pagetitle">🎨 لوّن الشبكة</h1>';
-    html += '<p class="lead">اختار لون ودوس على أي مربع.</p>';
-    html += '<div class="card block">' + paletteHTML() + '<div class="gamegrid">';
-    for (let i = 0; i < 64; i++) {
-      html += '<button class="gcell" data-act="paint" data-i="' + i + '" style="background:' +
-        (gridCells[i] || "#fff") + '" aria-label="مربع"></button>';
-    }
-    html += '</div><div class="row"><button class="btn ghost" data-act="cleargrid">امسح الكل</button>' +
-      '<span class="grow"></span><a class="btn" href="#/games">خلّصت</a></div></div>';
-    return html;
-  }
-
-  function ringPath(r0, r1, a0, a1) {
-    const cx = 100, cy = 100;
-    const p = (r, a) => [(cx + r * Math.cos(a)).toFixed(2), (cy + r * Math.sin(a)).toFixed(2)];
-    const p1 = p(r0, a0), p2 = p(r0, a1), p3 = p(r1, a1), p4 = p(r1, a0);
-    return "M" + p1[0] + " " + p1[1] + "A" + r0 + " " + r0 + " 0 0 1 " + p2[0] + " " + p2[1] +
-      "L" + p3[0] + " " + p3[1] + "A" + r1 + " " + r1 + " 0 0 0 " + p4[0] + " " + p4[1] + "Z";
-  }
-
-  function viewMandala() {
-    const N = 12, rings = [[30, 44], [46, 60], [62, 76], [78, 92]];
-    let svg = '<svg class="mand" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">';
-    svg += '<circle cx="100" cy="100" r="96" fill="#fff" stroke="#EDE3D2"/>';
-    rings.forEach((r, ri) => {
-      for (let k = 0; k < N; k++) {
-        const a0 = (k * 2 * Math.PI) / N, a1 = ((k + 1) * 2 * Math.PI) / N;
-        const i = ri * N + k, mir = ri * N + (N - 1 - k);
-        svg += '<path d="' + ringPath(r[0], r[1], a0, a1) + '" fill="#fff" stroke="#EDE3D2" stroke-width="1"' +
-          ' data-act="petal" data-i="' + i + '" data-mir="' + mir + '"/>';
-      }
-    });
-    svg += '<circle cx="100" cy="100" r="26" fill="#FBF6EC" stroke="#EDE3D2"/></svg>';
-    let html = header("#/games");
-    html += '<h1 class="pagetitle">🌸 الماندالا</h1>';
-    html += '<p class="lead">دوس على أي جزء، وهيتلوّن هو والجزء المقابل ليه.</p>';
-    html += '<div class="card block">' + paletteHTML() + svg +
-      '<div class="row"><button class="btn ghost" data-act="clearmand">امسح الكل</button>' +
-      '<span class="grow"></span><a class="btn" href="#/games">خلّصت</a></div></div>';
-    return html;
-  }
-
-  function viewBubbles() {
-    const r = rng((Date.now() & 0xffff) + 7);
-    let html = header("#/games");
-    html += '<h1 class="pagetitle">🫧 فقاقيع</h1>';
-    html += '<p class="lead">دوس على الفقاعة تفرقع. في ٢٤ فقاعة.</p>';
-    html += '<div class="card block"><div class="bubfield" id="bubfield">';
-    for (let i = 0; i < 24; i++) {
-      const size = 36 + Math.floor(r() * 26);
-      html += '<button class="bub" data-act="pop" style="width:' + size + 'px;height:' + size + 'px;left:' +
-        (4 + r() * 82).toFixed(1) + '%;top:' + (4 + r() * 76).toFixed(1) + '%;animation-duration:' +
-        (4 + r() * 5).toFixed(1) + 's;animation-delay:-' + (r() * 5).toFixed(1) + 's" aria-label="فقاعة"></button>';
-    }
-    html += '</div><div class="row"><b id="bubscore">' + ar(bubbleHits) + ' من ٢٤</b>' +
-      '<span class="grow"></span><button class="btn ghost" data-act="bubagain">من الأول</button>' +
-      '<a class="btn" href="#/games">خلّصت</a></div></div>';
-    return html;
-  }
-
   /* ---------------- الراوتر ----------------
      كل شاشة سطر في ROUTES. شاشة جديدة = سطر جديد هنا. */
   const ROUTES = {
@@ -1149,11 +915,6 @@
     s: p => viewSubject(p[1], p[2]),
     l: p => viewLesson(p[1]),
     album: p => (F.album ? viewAlbum(p[1]) : viewMissing()),
-    certs: () => viewCerts(),
-    cert: p => viewCert(p[1], p[2]),
-    journal: () => viewJournal(),
-    games: () => viewGames(),
-    game: p => (p[1] === "color" ? viewColor() : p[1] === "mandala" ? viewMandala() : p[1] === "bubbles" ? viewBubbles() : viewGames()),
     board: () => (F.board ? viewBoard() : viewMissing()),
     q: p => { app.innerHTML = ""; if (!F.quiz) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], parseInt(p[2], 10) || 0, "level"); return null; },
     a: p => { app.innerHTML = ""; if (!F.activity) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], 0, "act"); return null; }
@@ -1184,51 +945,6 @@
     const el = e.target.closest("[data-act]");
     if (!el) return;
     const a = el.dataset.act;
-    if (a === "print") { window.print(); return; }
-    if (a === "certname") {
-      const inp = document.getElementById("certname");
-      const n = (inp && inp.value || "").trim();
-      if (n.length < 2) { const m = document.getElementById("certmsg"); if (m) m.textContent = "اكتب اسم من حرفين على الأقل."; return; }
-      S.name = n; save(); route(); return;
-    }
-    if (a === "jadd") {
-      const t = document.getElementById("jtext");
-      const v = (t && t.value || "").trim();
-      if (v.length < 3) { const m = document.getElementById("jmsg"); if (m) m.textContent = "اكتب سطر واحد على الأقل."; return; }
-      S.journal = S.journal || [];
-      S.journal.unshift({ t: Date.now(), x: v.slice(0, 500) });
-      if (S.journal.length > 200) S.journal.length = 200;
-      save(); route();
-      const m2 = document.getElementById("jmsg"); if (m2) m2.textContent = "اتكتب ✓";
-      return;
-    }
-    if (a === "jdel") { S.journal = S.journal || []; S.journal.splice(+el.dataset.i, 1); save(); route(); return; }
-    if (a === "pick") {
-      gridColor = +el.dataset.i;
-      Array.prototype.forEach.call(document.querySelectorAll(".sw"), function (x) { x.classList.remove("on"); });
-      el.classList.add("on"); return;
-    }
-    if (a === "paint") { gridCells[+el.dataset.i] = PALETTE[gridColor]; el.style.background = PALETTE[gridColor]; return; }
-    if (a === "cleargrid") { gridCells = {}; route(); return; }
-    if (a === "petal") {
-      const c = PALETTE[gridColor];
-      el.setAttribute("fill", c);
-      const m = document.querySelector('[data-i="' + el.dataset.mir + '"]');
-      if (m) m.setAttribute("fill", c);
-      return;
-    }
-    if (a === "clearmand") { route(); return; }
-    if (a === "pop") {
-      if (el.getAttribute("data-gone")) return;
-      el.setAttribute("data-gone", "1");
-      el.style.display = "none";
-      bubbleHits++;
-      const sc = document.getElementById("bubscore");
-      if (sc) sc.textContent = ar(bubbleHits) + " من ٢٤";
-      if (S.sound) tone(520 + bubbleHits * 14, .06);
-      return;
-    }
-    if (a === "bubagain") { bubbleHits = 0; route(); return; }
     if (a === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; refreshVoiceUI(); }
     if (a === "quit") { if (run) location.hash = run.mode === "act" ? "#/l/" + run.lid : "#/l/" + run.lid; }
     if (a === "again") { if (run) startQuiz(run.lid, run.levelIdx, run.mode); }
