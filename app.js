@@ -485,6 +485,7 @@
     let html = header("#/");
     html += '<h1 class="pagetitle">' + esc(g.name) + "</h1>";
     const pr = gradeProgress(g);
+    html += '<a class="btn ghost exbtn" href="#/exam/' + g.id + '">📄 ورقة امتحان من دروس الصف</a>';
     html += '<p class="lead">' + ar((g.subjects || []).length) + " مواد · " + ar(pr.ready) + " درس جاهز من " + ar(pr.lessons) + " · خدت " + ar(pr.done) + " ملصق</p>";
     if (F.album) html += '<a class="card albumcard" href="#/album/' + g.id + '">' +
       '<span class="album-ico">🏅</span><span class="grow"><b>ألبوم الملصقات</b><small>' + ar(pr.done) + " من " + ar(pr.lessons) + "</small></span><span class=\"chev\">‹</span></a>";
@@ -907,6 +908,141 @@
     }
   }
 
+
+  /* ---------------- ورقة امتحان ----------------
+     بنجهّز ورقة من أسئلة الدروس نفسها، وتتطبع من المتصفح، ومعاها نموذج الإجابة.
+     كل حاجة من غير نت ومن غير حساب. */
+  function examSubjects(g) {
+    return (g.subjects || []).filter(s => (s.lessons || []).some(l => l.ready !== false && l.kind !== "activity"));
+  }
+  function examLessons(s) {
+    return (s.lessons || []).filter(l => l.ready !== false && l.kind !== "activity");
+  }
+
+  function viewExam(gid, sid) {
+    const g = findGrade(gid);
+    if (!g) return viewMissing();
+    const subs = examSubjects(g);
+    if (!subs.length) return viewMissing();
+    const sub = subs.find(s => s.id === sid) || subs[0];
+    const lessons = examLessons(sub);
+    let html = header("#/s/" + g.id + "/" + sub.id);
+    html += '<h1 class="pagetitle">📄 ورقة امتحان</h1>';
+    html += '<p class="lead">اختار الدروس وعدد الأسئلة، والورقة تطلع جاهزة للطباعة ومعاها نموذج الإجابة. كل ده من غير نت.</p>';
+    html += '<div class="exsubs">';
+    subs.forEach(s => {
+      html += '<a class="exsub' + (s.id === sub.id ? " on" : "") + '" href="#/exam/' + g.id + "/" + s.id + '">' + esc(s.icon || "") + " " + esc(s.name) + "</a>";
+    });
+    html += "</div>";
+    html += '<form class="exform" id="exform" onsubmit="return false">';
+    html += '<h2 class="sec">دروس ' + esc(sub.name) + '</h2><div class="exless">';
+    lessons.forEach(l => {
+      html += '<label class="exrow"><input type="checkbox" name="ls" value="' + l.id + '" checked> <span>' + (l.icon || "") + " " + esc(l.title) + "</span></label>";
+    });
+    html += "</div>";
+    html += '<div class="exopts">';
+    html += '<label>عدد الأسئلة <select name="n"><option value="10">١٠</option><option value="20" selected>٢٠</option><option value="25">٢٥</option><option value="30">٣٠</option></select></label>';
+    html += '<label class="exchk"><input type="checkbox" name="key" checked> مع نموذج الإجابة</label>';
+    html += "</div>";
+    html += '<button class="btn big" type="button" data-act="make-paper" data-g="' + g.id + '" data-s="' + sub.id + '">اعمل الورقة</button>';
+    html += "</form>";
+    return html;
+  }
+
+  function paperVis(v) {
+    if (!v) return "";
+    if (v.kind === "emoji") return '<span class="pv-emo">' + v.e + "</span>";
+    if (v.kind === "word") return '<span class="pv-word">' + esc(v.t) + "</span>";
+    if (v.kind === "num") return '<span class="pv-word">' + v.t + "</span>";
+    if (v.kind === "shape") return '<span class="pv-shape">' + shapeHTML(v.shape, v.color) + "</span>";
+    if (v.kind === "count") {
+      let s = "";
+      for (let i = 0; i < v.n; i++) s += '<span class="pv-emo">' + v.e + "</span>";
+      return '<span class="pv-count">' + s + "</span>";
+    }
+    return "";
+  }
+
+  function paperQuestions(sub, lessons, n) {
+    const lists = lessons.map(l => {
+      const p = poolFor(sub, l);
+      return (p.levels || []).reduce((a, b) => a.concat(b), []);
+    });
+    const out = [];
+    let round = 0;
+    while (out.length < n && round < 300) {
+      let added = false;
+      for (let i = 0; i < lists.length && out.length < n; i++) {
+        const arr = lists[i];
+        if (!arr.length) continue;
+        const q = arr[round % arr.length];
+        if (!q) continue;
+        if (out.some(o => o.q.t === q.t)) continue;
+        out.push({ q: q, lesson: lessons[i] });
+        added = true;
+      }
+      if (!added) break;
+      round++;
+    }
+    return out;
+  }
+
+  function viewPaper(gid, sid, nStr, keyStr, idsStr) {
+    const g = findGrade(gid);
+    const sub = g && findSubject(gid, sid);
+    if (!g || !sub) return viewMissing();
+    const n = Math.max(1, Math.min(60, parseInt(nStr, 10) || 20));
+    const withKey = String(keyStr) === "1";
+    const ids = String(idsStr || "").split("~").filter(Boolean);
+    const lessons = ids.map(id => (sub.lessons || []).find(l => l.id === id)).filter(l => l && l.ready !== false);
+    if (!lessons.length) return viewMissing();
+    const qs = paperQuestions(sub, lessons, n);
+    const OL = ["أ", "ب", "ج", "د", "هـ", "و"];
+
+    let html = '<div class="paperbar noprint">' +
+      '<button class="btn big" type="button" data-act="print-paper">🖨️ اطبع الورقة</button>' +
+      '<a class="btn ghost" href="#/exam/' + g.id + "/" + sub.id + '">رجوع للاختيار</a></div>';
+
+    html += '<div class="paper">';
+    html += '<div class="phead">';
+    html += '<div class="pbrand"><b>' + esc(SCH.name) + "</b><small>" + esc(SCH.stage || "") + "</small></div>";
+    html += '<div class="pmeta"><b>' + esc(sub.name) + "</b><small>" + esc(g.name) + " · " + esc(lessons.map(l => l.title).join(" / ")) + "</small></div>";
+    html += "</div>";
+    html += '<div class="pfields"><span>الاسم: ..................................</span><span>التاريخ: ....................</span><span>الدرجة: ......... من ' + ar(qs.length) + "</span></div>";
+    html += '<ol class="pq">';
+    qs.forEach((item, qi) => {
+      const q = item.q;
+      html += "<li>";
+      html += '<div class="pqh"><span class="pqn">' + ar(qi + 1) + '</span><span class="pqt">' + esc(q.t) + "</span></div>";
+      const v = paperVis(q.v);
+      if (v) html += '<div class="pqvis">' + v + "</div>";
+      html += '<div class="popts">';
+      (q.opts || []).forEach((o, i) => {
+        html += '<span class="popt">' + (OL[i] || "") + ") " + esc(o.t) + "</span>";
+      });
+      html += "</div></li>";
+    });
+    html += "</ol>";
+    html += '<div class="pfoot">بالتوفيق 🌿</div>';
+
+    if (withKey) {
+      html += '<div class="pkey">';
+      html += "<h2>نموذج الإجابة</h2>";
+      html += '<div class="pmeta2">' + esc(sub.name) + " · " + esc(g.name) + "</div>";
+      html += '<table class="pkt"><tbody>';
+      qs.forEach((item, i) => {
+        const q = item.q;
+        const ans = (q.opts && q.opts[q.ai]) ? q.opts[q.ai].t : "";
+        if (i % 3 === 0) html += "<tr>";
+        html += "<td><b>" + ar(i + 1) + "</b> " + esc(ans) + "</td>";
+        if (i % 3 === 2) html += "</tr>";
+      });
+      html += "</tbody></table></div>";
+    }
+    html += "</div>";
+    return html;
+  }
+
   /* ---------------- الراوتر ----------------
      كل شاشة سطر في ROUTES. شاشة جديدة = سطر جديد هنا. */
   const ROUTES = {
@@ -917,7 +1053,9 @@
     album: p => (F.album ? viewAlbum(p[1]) : viewMissing()),
     board: () => (F.board ? viewBoard() : viewMissing()),
     q: p => { app.innerHTML = ""; if (!F.quiz) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], parseInt(p[2], 10) || 0, "level"); return null; },
-    a: p => { app.innerHTML = ""; if (!F.activity) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], 0, "act"); return null; }
+    a: p => { app.innerHTML = ""; if (!F.activity) { app.innerHTML = viewMissing(); return null; } startQuiz(p[1], 0, "act"); return null; },
+    exam: p => viewExam(p[1], p[2]),
+    paper: p => viewPaper(p[1], p[2], p[3], p[4], p[5])
   };
 
   function route() {
@@ -976,6 +1114,19 @@
       if (n.length < 2) { const m = document.getElementById("kidmsg"); if (m) m.textContent = "اكتب اسم من حرفين على الأقل."; return; }
       DB.cur = newKid(n); S = DB.kids[DB.cur]; save(); location.hash = "#/"; route();
     }
+    if (a === "make-paper") {
+      const f = document.getElementById("exform");
+      if (!f) return;
+      const ids = [].slice.call(f.querySelectorAll('input[name="ls"]:checked')).map(x => x.value);
+      const sel = f.querySelector('select[name="n"]');
+      const keyEl = f.querySelector('input[name="key"]');
+      const n = parseInt(sel && sel.value, 10) || 20;
+      const key = keyEl && keyEl.checked ? 1 : 0;
+      if (!ids.length) { alert("اختار درس واحد على الأقل."); return; }
+      location.hash = "#/paper/" + el.getAttribute("data-g") + "/" + el.getAttribute("data-s") + "/" + n + "/" + key + "/" + ids.join("~");
+      return;
+    }
+    if (a === "print-paper") { window.print(); return; }
     if (a === "code-out") codeOut();
     if (a === "code-in") codeIn();
   });
